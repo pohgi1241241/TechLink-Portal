@@ -31,7 +31,23 @@
           .tile:hover, .search-hit:hover { transform: translateY(-4px) scale(1.015); box-shadow: 0 10px 24px rgba(80, 0, 0, .14); }
           .nav-btn:hover { transform: translateX(4px); }
           .tile:active, .search-hit:active, .nav-btn:active, button:active:not(:disabled) { transform: scale(.97); }
+          button.nav-btn.active,
+          button.nav-btn.active:hover,
+          button.nav-btn.active:focus-visible {
+            color: #fff !important;
+            background-color: #800000 !important;
+            border-color: #800000 !important;
+          }
+          button.nav-btn.active span { color: #fff !important; }
           .home-control { display: block; width: 100%; margin: 0 0 14px; }
+          .menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; }
+          .menu-icon, .menu-icon::before, .menu-icon::after {
+            display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor;
+          }
+          .menu-icon { position: relative; }
+          .menu-icon::before, .menu-icon::after { content: ""; position: absolute; left: 0; }
+          .menu-icon::before { top: -6px; }
+          .menu-icon::after { top: 6px; }
           @keyframes topic-pop {
             0% { opacity: .65; transform: scale(.97) translateY(8px); }
             65% { opacity: 1; transform: scale(1.01) translateY(-2px); }
@@ -40,12 +56,18 @@
           main.topic-pop { animation: topic-pop .38s cubic-bezier(.2,.8,.2,1) both; transform-origin: center top; }
           @media (max-width: 820px) {
             .layout { grid-template-columns: minmax(0, 1fr); }
-            aside { width: 100%; }
+            .layout aside { display: none; position: static; }
+            .layout.menu-open aside { display: block; }
+          }
+          @media (min-width: 821px) {
+            .layout.menu-closed { grid-template-columns: minmax(0, 1fr); }
+            .layout.menu-closed aside { display: none; }
           }
           @media (max-width: 480px) {
             .header-inner { align-items: flex-start; }
             .brand { min-width: 0; }
             .brand p { line-height: 1.4; }
+            .tools { justify-content: flex-end; }
             main { padding: 16px; }
             .layout { padding: 12px; gap: 12px; }
             button, .nav-btn { min-height: 44px; }
@@ -60,17 +82,58 @@
 
         const home = page.getElementById("homeBtn");
         const sidebar = page.querySelector("aside");
-        if (home && sidebar) {
-          home.classList.add("home-control");
-          sidebar.prepend(home);
+        const layout = page.querySelector(".layout");
+        const tools = page.querySelector(".tools");
+        const themeToggle = page.getElementById("themeToggle");
+        if (!home || !sidebar || !layout || !tools || !themeToggle) {
+          throw new Error("The portal markup is missing a required navigation element.");
         }
 
-        // Run after the original portal script initializes and installs its handlers.
+        sidebar.id = "navPanel";
+        home.classList.add("home-control");
+        sidebar.prepend(home);
+
+        // Run after the original portal script initializes its content and handlers.
         const enhancements = page.createElement("script");
         enhancements.textContent = `
           document.documentElement.style.setProperty("--font-size", "16px", "important");
           document.getElementById("fontUp")?.remove();
           document.getElementById("fontDown")?.remove();
+
+          const layout = document.querySelector(".layout");
+          const panel = document.getElementById("navPanel");
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "menu-toggle";
+          toggle.id = "menuToggle";
+          toggle.setAttribute("aria-controls", "navPanel");
+          toggle.setAttribute("aria-expanded", "false");
+          toggle.setAttribute("aria-label", "Open navigation menu");
+          toggle.innerHTML = '<span class="menu-icon" aria-hidden="true"></span><span>Menu</span>';
+          document.getElementById("themeToggle").insertAdjacentElement("afterend", toggle);
+
+          function closeMenu() {
+            layout.classList.remove("menu-open", "menu-closed");
+            toggle.setAttribute("aria-expanded", "false");
+            toggle.setAttribute("aria-label", "Open navigation menu");
+          }
+
+          toggle.addEventListener("click", () => {
+            const mobile = window.matchMedia("(max-width: 820px)").matches;
+            const open = mobile
+              ? layout.classList.toggle("menu-open")
+              : (layout.classList.toggle("menu-closed"), !layout.classList.contains("menu-closed"));
+            toggle.setAttribute("aria-expanded", String(open));
+            toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+          });
+
+          // Close the compact menu after a visitor chooses a topic or Home.
+          panel.addEventListener("click", event => {
+            if (event.target.closest(".nav-btn, #homeBtn") && window.matchMedia("(max-width: 820px)").matches) closeMenu();
+          });
+
+          // Keep the correct menu state when resizing between mobile and desktop layouts.
+          window.matchMedia("(max-width: 820px)").addEventListener("change", closeMenu);
 
           document.addEventListener("click", event => {
             if (!event.target.closest(".nav-btn, .tile, .search-hit")) return;
@@ -88,8 +151,8 @@
         document.close();
       })
       .catch(error => {
-        document.getElementById("status").textContent =
-          "The portal could not be loaded. Please check your internet connection and try again.";
+        const status = document.getElementById("status");
+        if (status) status.textContent = "The portal could not be loaded. Please check your internet connection and try again.";
         console.error(error);
       });
   </script>
